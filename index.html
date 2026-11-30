@@ -80,6 +80,9 @@ h1{font-family:'Cormorant Garamond',serif;font-weight:700;font-size:clamp(2rem,7
 .texte{line-height:1.6;font-size:.98rem}
 .texte p+p{margin-top:8px}
 .grandephoto{width:100%;border-radius:12px;margin:14px 0 4px;display:block;box-shadow:0 6px 16px rgba(0,0,0,.18);background:#e6dcc4;min-height:120px;object-fit:cover}
+.media{margin:14px 0 4px}
+.media audio,.media video{width:100%;display:block;border-radius:12px;background:#000}
+.media audio{background:transparent}
 .code{margin:18px 0 4px;border:2px dashed var(--or);border-radius:12px;padding:14px;text-align:center;background:#fff9ea}
 .code small{display:block;font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:#8a7a50}
 .code b{display:block;font-size:1.5rem;letter-spacing:.1em;color:var(--rouge);margin:6px 0 8px;font-family:ui-monospace,Menlo,monospace;word-break:break-all}
@@ -101,6 +104,8 @@ h1{font-family:'Cormorant Garamond',serif;font-weight:700;font-size:clamp(2rem,7
 .points i.on{background:var(--or);width:20px;border-radius:99px}
 .fleche{position:absolute;top:34%;width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.85);color:var(--vert);font-size:1.2rem;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2)}
 .fleche.g{left:30px}.fleche.d{right:30px}
+.carrou.portrait .photo{aspect-ratio:4/5}
+.carrou.portrait .fleche{top:45%}
 
 /* Quiz */
 .paliers{position:relative;margin:8px 20px 22px 6px;height:44px}
@@ -244,6 +249,26 @@ function image(id){
   })().catch(e=>{IMAGES.delete(id);return null}));
   return IMAGES.get(id);
 }
+const MEDIAS=new Map();
+function media(m){
+  if(!MEDIAS.has(m.id)) MEDIAS.set(m.id,(async()=>{
+    const r=await fetch(m.id); if(!r.ok) throw new Error(m.id);
+    const clair=await dechiffrer(await r.arrayBuffer());
+    return URL.createObjectURL(new Blob([clair],{type:m.type}));
+  })().catch(e=>{MEDIAS.delete(m.id);return null}));
+  return MEDIAS.get(m.id);
+}
+function initMedia(m){
+  const z=document.getElementById('media'), b=document.getElementById('btnMedia'); if(!z||!b) return;
+  b.onclick=async()=>{
+    b.disabled=true; b.textContent='Un instant…';
+    const u=await media(m);
+    if(!u){b.disabled=false; b.textContent='Réessayer'; toast('Lecture impossible pour le moment'); return}
+    const video=m.type.startsWith('video');
+    z.innerHTML=video?`<video controls playsinline src="${u}"></video>`:`<audio controls src="${u}"></audio>`;
+    z.firstChild.play().catch(()=>{});
+  };
+}
 function hydrater(zone){
   zone.querySelectorAll('img[data-img]').forEach(async el=>{const u=await image(el.dataset.img); if(u) el.src=u});
 }
@@ -314,7 +339,8 @@ function ouvrirCase(n){
       ${d.accroche?`<div class="accroche">${esc(d.accroche)}</div>`:''}
       <div class="texte">${paragraphes(d.texte)}</div>
       ${d.photo?`<img class="grandephoto" alt="" data-img="${esc(d.photo)}">`:''}
-      ${d.carrousel?htmlCarrou(d.carrousel):''}
+      ${d.media?`<div class="media" id="media"><button class="btn vert" id="btnMedia">${d.media.type.startsWith('video')?'▶ Regarder':'▶ Écouter'}</button></div>`:''}
+      ${d.carrousel?htmlCarrou(d.carrousel,d.portrait):''}
       ${d.quiz?'<div id="quiz"></div>':''}
       ${d.grille?'<div id="mental"></div>':''}
       ${htmlCode(d.code)}
@@ -329,17 +355,18 @@ function ouvrirCase(n){
     b.classList.add('img');
     b.style.backgroundImage=`linear-gradient(to top,rgba(0,0,0,.7),rgba(0,0,0,.05) 60%),url("${u}")`;
   });
+  if(d.media) initMedia(d.media);
   if(d.carrousel) initCarrou(d.carrousel);
   if(d.quiz) initQuiz(d.quiz,n);
   if(d.grille) initGrille(d.grille);
   hydrater(carte);
 }
-function fermer(){document.getElementById('voile').classList.remove('on')}
+function fermer(){document.querySelectorAll('#carte audio,#carte video').forEach(m=>m.pause());document.getElementById('voile').classList.remove('on')}
 document.getElementById('voile').onclick=e=>{if(e.target.id==='voile')fermer()};
 
 /* ====== Carrousel ====== */
-function htmlCarrou(L){
-  return `<div class="carrou"><div class="piste" id="piste">${L.map(p=>`<div class="diapo"><img class="photo" alt="" data-img="${esc(p.img)}"></div>`).join('')}</div>
+function htmlCarrou(L,portrait){
+  return `<div class="carrou${portrait?' portrait':''}"><div class="piste" id="piste">${L.map(p=>`<div class="diapo"><img class="photo" alt="" data-img="${esc(p.img)}"></div>`).join('')}</div>
    ${L.length>1?'<button class="fleche g" data-sens="-1">‹</button><button class="fleche d" data-sens="1">›</button>':''}
    <div class="legende" id="legende">${esc(L[0].leg)}</div>
    <div class="points" id="points">${L.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div></div>`;
@@ -403,11 +430,11 @@ function initQuiz(Q,n){
    Un nombre pair de pas garde la couleur, un nombre impair la change :
    on ne retire que des photos où elle ne peut pas être. Il reste toujours la 5. */
 const ETAPES=[
-  {t:"Pose ton doigt sur l'une des quatre photos des coins, celle que tu veux. Ne me dis rien.",b:"J'y suis",retire:[]},
-  {t:"Déplace ton doigt de 2 photos : vers le haut, le bas, la gauche ou la droite. Jamais en diagonale. Tu as le droit de revenir sur tes pas.",b:"C'est fait",retire:[2]},
-  {t:"Encore 3 photos, mêmes règles. On ne passe jamais par une photo retirée.",b:"C'est fait",retire:[1,9]},
-  {t:"Maintenant, 2 photos.",b:"C'est fait",retire:[3,7]},
-  {t:"Dernière fois : 3 photos.",b:"C'est fait",retire:[4,6,8]}
+  {t:"Pose ton doigt sur l'une des quatre photos des coins (entourées d'or), celle que tu veux. Ne me dis rien.",b:"J'y suis",retire:[]},
+  {t:"Fais 2 pas. Un pas, c'est glisser ton doigt sur la photo voisine : en haut, en bas, à gauche ou à droite, jamais en diagonale. La photo de départ ne compte pas. Tu as le droit de revenir en arrière.",b:"C'est fait",retire:[2]},
+  {t:"Encore 3 pas, mêmes règles : 3 glissements d'une photo à sa voisine. Une photo retirée n'existe plus, on ne passe pas dessus.",b:"C'est fait",retire:[1,9]},
+  {t:"Maintenant, 2 pas.",b:"C'est fait",retire:[3,7]},
+  {t:"Dernière fois : 3 pas.",b:"C'est fait",retire:[4,6,8]}
 ];
 function initGrille(G){
   const z=document.getElementById('mental'), P=G.photos;
