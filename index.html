@@ -203,6 +203,10 @@ h1{font-family:'Cormorant Garamond',serif;font-weight:700;font-size:clamp(2rem,7
   <b id="simLib"></b>
   <button type="button" id="raz">Tout remettre à zéro</button>
 </div>
+<div class="barretest" id="barreCtrl" hidden>
+  <span>Mode contrôle · <b>toutes les portes ouvertes</b> · rien n'est enregistré</span>
+  <button type="button" id="quitterCtrl">Quitter</button>
+</div>
 
 <script>
 'use strict';
@@ -214,7 +218,8 @@ const PREFIXE='avent-';
 
 /* ====== Stockage local (sans jamais planter) ====== */
 const lire=(k,def)=>{try{const v=localStorage.getItem(PREFIXE+k);return v===null?def:JSON.parse(v)}catch(e){return def}};
-const ecrire=(k,v)=>{try{localStorage.setItem(PREFIXE+k,JSON.stringify(v))}catch(e){}};
+let CONTROLE=false; // mode contrôle (code caché) : session seulement, aucune écriture hors mot de passe
+const ecrire=(k,v)=>{if(CONTROLE&&k!=='mdp')return;try{localStorage.setItem(PREFIXE+k,JSON.stringify(v))}catch(e){}};
 const effacer=k=>{try{localStorage.removeItem(PREFIXE+k)}catch(e){}};
 
 /* ====== Chiffrement : PBKDF2-SHA256 + AES-256-GCM ======
@@ -297,7 +302,29 @@ function jourReel(){
   return Math.min(p.day,24);
 }
 let JOUR=0;
-const jourCourant=()=>DONNEES.test?JOUR:jourReel();
+const jourCourant=()=>DONNEES.test?JOUR:CONTROLE?24:jourReel();
+
+/* ====== Mode contrôle : 5 appuis rapides sur le titre, puis code ====== */
+const EMPREINTE_CTRL='b026fd0b6a1791ac5f34684cb2167120400b9f69c9d7352d7516228a5fd15502'; // SHA-256 de 'avent-controle:'+code
+async function empreinte(s){
+  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+  return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+let appuis=[];
+document.querySelector('#appli h1').addEventListener('click',async()=>{
+  if(!DONNEES||DONNEES.test||CONTROLE) return;
+  const t=Date.now(); appuis=appuis.filter(x=>t-x<2500); appuis.push(t);
+  if(appuis.length<5) return;
+  appuis=[];
+  const c=prompt('Code');
+  if(!c) return;
+  if(await empreinte('avent-controle:'+normaliser(c))!==EMPREINTE_CTRL){toast('Non');return}
+  CONTROLE=true; document.getElementById('barreCtrl').hidden=false; dessiner();
+});
+document.getElementById('quitterCtrl').onclick=()=>{
+  CONTROLE=false; fermer(); document.getElementById('barreCtrl').hidden=true;
+  vues=new Set(lire('vues',[])); dessiner();
+};
 
 /* ====== Calendrier ====== */
 let vues=new Set();
