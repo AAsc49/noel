@@ -255,20 +255,33 @@ function image(id){
   return IMAGES.get(id);
 }
 const MEDIAS=new Map();
-function media(m){
+addEventListener('error',e=>{try{toast('Erreur : '+(e.message||'inconnue'),6000)}catch(x){}});
+addEventListener('unhandledrejection',e=>{try{toast('Erreur : '+((e.reason&&e.reason.message)||e.reason),6000)}catch(x){}});
+let ERR_MEDIA='';
+function media(m,progres){
   if(!MEDIAS.has(m.id)) MEDIAS.set(m.id,(async()=>{
-    const r=await fetch(m.id); if(!r.ok) throw new Error(m.id);
-    const clair=await dechiffrer(await r.arrayBuffer());
+    const r=await fetch(m.id); if(!r.ok) throw new Error('téléchargement ('+r.status+')');
+    const total=+r.headers.get('content-length')||0;
+    let octets;
+    if(r.body&&r.body.getReader&&total){            // téléchargement avec progression
+      const lecteur=r.body.getReader(), buf=new Uint8Array(total); let recu=0;
+      for(;;){const {done,value}=await lecteur.read(); if(done) break;
+        if(recu+value.length>buf.length) throw new Error('taille inattendue');
+        buf.set(value,recu); recu+=value.length; if(progres) progres(Math.floor(recu/total*100));}
+      octets=buf.subarray(0,recu);
+    } else octets=new Uint8Array(await r.arrayBuffer());
+    if(progres) progres(-1);
+    let clair; try{clair=await dechiffrer(octets)}catch(e){throw new Error('déchiffrement')}
     return URL.createObjectURL(new Blob([clair],{type:m.type}));
-  })().catch(e=>{MEDIAS.delete(m.id);return null}));
+  })().catch(e=>{MEDIAS.delete(m.id);ERR_MEDIA=e&&e.message||String(e);return null}));
   return MEDIAS.get(m.id);
 }
 function initMedia(m){
   const z=document.getElementById('media'), b=document.getElementById('btnMedia'); if(!z||!b) return;
   b.onclick=async()=>{
-    b.disabled=true; b.textContent='Un instant…';
-    const u=await media(m);
-    if(!u){b.disabled=false; b.textContent='Réessayer'; toast('Lecture impossible pour le moment'); return}
+    b.disabled=true; b.textContent='Chargement…';
+    const u=await media(m,p=>{b.textContent=p<0?'Préparation…':`Chargement… ${p} %`});
+    if(!u){b.disabled=false; b.textContent='Réessayer'; toast('Lecture impossible : '+ERR_MEDIA,5000); return}
     const video=m.type.startsWith('video');
     z.innerHTML=video?`<video controls playsinline src="${u}"></video>`:`<audio controls src="${u}"></audio>`;
     z.firstChild.play().catch(()=>{});
