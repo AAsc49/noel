@@ -33,6 +33,9 @@ h1{font-family:'Cormorant Garamond',serif;font-weight:700;font-size:clamp(2rem,7
 .sous{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:1.25rem;color:var(--creme);opacity:.85;margin-top:6px}
 .compte{display:inline-block;margin-top:14px;padding:6px 16px;border:1px solid rgba(212,170,80,.5);border-radius:99px;font-size:.85rem;color:var(--or2);background:rgba(0,0,0,.18)}
 
+.btnIndices{margin-top:10px;padding:7px 16px;border-radius:99px;border:1px solid var(--or);background:transparent;color:var(--or2);font:600 .82rem Inter,sans-serif;cursor:pointer}
+.btnIndices.on{background:var(--or);color:var(--nuit)}
+
 /* Grille des portes */
 .grille{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 @media(min-width:700px){.grille{grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}}
@@ -55,6 +58,12 @@ h1{font-family:'Cormorant Garamond',serif;font-weight:700;font-size:clamp(2rem,7
 .mini{font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--or2);margin-top:4px;opacity:.9}
 .cadenas{position:absolute;top:7px;right:7px;width:14px;opacity:.55}
 .case.ouverte .porte{transform:rotateY(-108deg);box-shadow:-8px 6px 14px rgba(0,0,0,.4)}
+.indice{position:absolute;inset:0;background:#173f2e;display:flex;align-items:center;justify-content:center}
+.indice img{position:absolute;inset:0}
+.indice img{width:100%;height:100%;object-fit:cover;display:block;animation:apparait .5s both}
+.indice span{position:absolute;left:0;right:0;bottom:0;padding:14px 4px 5px;font-size:.62rem;line-height:1.15;color:#fff;text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.8))}
+.indice i{position:absolute;top:4px;left:6px;font:700 1rem 'Cormorant Garamond',serif;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8);font-style:normal}
+@keyframes apparait{from{opacity:0}}
 .case.dispo .porte{animation:appel 2.2s ease-in-out infinite}
 @keyframes appel{0%,100%{box-shadow:0 6px 14px rgba(0,0,0,.35),0 0 0 0 rgba(240,212,138,0)}50%{box-shadow:0 6px 14px rgba(0,0,0,.35),0 0 22px 4px rgba(240,212,138,.75)}}
 .case.verrou .porte{filter:saturate(.75) brightness(.85)}
@@ -196,6 +205,7 @@ h1{font-family:'Cormorant Garamond',serif;font-weight:700;font-size:clamp(2rem,7
     <h1>Calendrier de l'Avent</h1>
     <div class="sous">Une porte s'ouvre chaque nuit à minuit</div>
     <div class="compte" id="compte"></div>
+    <div><button type="button" class="btnIndices" id="btnIndices" hidden>Revoir les cases ouvertes</button></div>
   </header>
   <main class="grille" id="grille"></main>
 </div>
@@ -346,9 +356,16 @@ document.getElementById('quitterCtrl').onclick=()=>{
 };
 
 /* ====== Calendrier ====== */
-let vues=new Set();
+let vues=new Set(), INDICES=false;
+const btnIndices=document.getElementById('btnIndices');
+btnIndices.onclick=()=>{INDICES=!INDICES; dessiner(); if(INDICES) toast('Touche une image pour rouvrir la case')};
+function apercu(d){return d.image||d.photo||(d.carrousel&&d.carrousel[0]&&d.carrousel[0].img)||''}
 function dessiner(){
   const jour=jourCourant(), g=document.getElementById('grille'); g.innerHTML='';
+  const passees=ORDRE.filter(n=>n<jour&&vues.has(n));
+  btnIndices.hidden=!passees.length; if(!passees.length) INDICES=false;
+  btnIndices.classList.toggle('on',INDICES);
+  btnIndices.textContent=INDICES?'Masquer les images':'Revoir les cases ouvertes';
   ORDRE.forEach(n=>{
     const d=DONNEES.jours[n]||{}, etat=n<=jour?(vues.has(n)?'ouverte':'dispo'):'verrou';
     const el=document.createElement('div');
@@ -356,6 +373,11 @@ function dessiner(){
     el.innerHTML=`<div class="fond">${svgEtoile(d.couleur==='repas'?'#9c5a1c':d.gros?'#a51d27':'#1f5c40')}</div>
       <div class="porte"><span class="num">${n}</span>${d.gros?'<span class="mini">surprise</span>':''}
       <span class="poignee"></span>${etat==='verrou'?svgCadenas:''}</div>`;
+    if(INDICES&&etat==='ouverte'&&n<jour){       // indice sur les cases déjà ouvertes, sauf celle du jour
+      const f=el.querySelector('.fond'), src=apercu(d);
+      f.innerHTML=`<div class="indice">${src?'<img alt="">':svgEtoile('#f0d48a')}<i>${n}</i><span>${esc(d.titre||'')}</span></div>`;
+      if(src) image(src).then(u=>{const im=f.querySelector('img'); if(u&&im) im.src=u; else if(im) im.remove()});
+    }
     el.onclick=()=>clic(n,el);
     g.appendChild(el);
   });
@@ -485,6 +507,7 @@ function initQuiz(Q,n){
     const p=P[e-1];
     z.innerHTML=rail(true)+`<div class="qnum" style="text-align:center">Cadeau ${e} / ${P.length}</div>
       <div class="lot ok page"><div class="seuil">${e}</div><div><b>${esc(p.titre)}</b>${p.texte?`<small>${esc(p.texte)}</small>`:''}${htmlCode(p.code)}${htmlLien(p.lien,p.bouton)}</div></div>
+      <div class="qnum" style="text-align:center">Le paquet porte l'étiquette « Lot ${e} »</div>
       <button class="btn vert suite" id="qSuite">J'ai trouvé le lot n°${e} ✓</button>`;
     z.querySelector('.lot').style.animation='monte .5s both';
     z.querySelector('#qSuite').onclick=()=>{toast(e<P.length?'Bravo ! Au suivant…':'Les trois sont à toi !');etape(e+1)};
