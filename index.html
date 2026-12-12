@@ -134,6 +134,10 @@ h1{font-family:'Cormorant Garamond',serif;font-weight:700;font-size:clamp(2rem,7
 .lot .code b{font-size:1.15rem}
 .lot .btn.vert{margin-top:10px;padding:9px 16px;font-size:.85rem}
 .lot>div:last-child{flex:1;min-width:0}
+.lot.page{padding:18px 16px;margin:6px 0 14px}
+.lot.page b{font-size:1.15rem}
+.lot.page small{font-size:.95rem;color:var(--vert2);margin-top:8px;line-height:1.45}
+#quiz .btn.suite{display:block;width:100%;margin:6px 0 4px}
 .final{text-align:center;font-family:'Cormorant Garamond',serif;font-size:1.6rem;color:var(--rouge);margin:6px 0 14px;line-height:1.2}
 
 /* Grille de mentalisme */
@@ -461,8 +465,30 @@ function initQuiz(Q,n){
   }
   function noel(){
     ecrire(cle+'-noel',true);
-    z.innerHTML=rail(true)+`<div class="final">Mais c'est Noël…<br>tu as tout gagné.</div>`+P.map(p=>lot(p,true)).join('');
-    z.querySelectorAll('.lot').forEach((l,m)=>{l.style.animation=`monte .5s ${m*.25}s both`});
+    const e=lire(cle+'-etape',0);
+    if(e>0) return etape(e);
+    z.innerHTML=rail(true)+`<div class="final">Mais c'est Noël…<br>tu as tout gagné.</div>
+      <div class="qnum" style="text-align:center">${P.length} cadeaux t'attendent</div>
+      <button class="btn vert suite" id="qSuite">Découvrir le cadeau n°1</button>`;
+    z.querySelector('.final').style.animation='monte .5s both';
+    z.querySelector('#qSuite').onclick=()=>etape(1);
+  }
+  function etape(e){                                   // e = 1..P.length : un cadeau par page ; au-delà : récapitulatif
+    ecrire(cle+'-etape',e);
+    if(e>P.length){
+      z.innerHTML=rail(true)+`<div class="final">Joyeux Noël, mon cœur.</div>`+P.map(p=>lot(p,true)).join('')+
+        `<button class="btn leger suite" id="qRevoir">Revoir les cadeaux un par un</button>`;
+      z.querySelectorAll('.lot').forEach((l,m)=>{l.style.animation=`monte .5s ${m*.25}s both`});
+      z.querySelector('#qRevoir').onclick=()=>etape(1);
+      return;
+    }
+    const p=P[e-1];
+    z.innerHTML=rail(true)+`<div class="qnum" style="text-align:center">Cadeau ${e} / ${P.length}</div>
+      <div class="lot ok page"><div class="seuil">${e}</div><div><b>${esc(p.titre)}</b>${p.texte?`<small>${esc(p.texte)}</small>`:''}${htmlCode(p.code)}${htmlLien(p.lien,p.bouton)}</div></div>
+      <button class="btn vert suite" id="qSuite">J'ai trouvé le lot n°${e} ✓</button>`;
+    z.querySelector('.lot').style.animation='monte .5s both';
+    z.querySelector('#qSuite').onclick=()=>{toast(e<P.length?'Bravo ! Au suivant…':'Les trois sont à toi !');etape(e+1)};
+    z.scrollIntoView({behavior:'smooth',block:'start'});
   }
   question();
 }
