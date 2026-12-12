@@ -362,12 +362,12 @@ btnIndices.onclick=()=>{INDICES=!INDICES; dessiner(); if(INDICES) toast('Touche 
 function apercu(d){return d.image||d.photo||(d.carrousel&&d.carrousel[0]&&d.carrousel[0].img)||''}
 function dessiner(){
   const jour=jourCourant(), g=document.getElementById('grille'); g.innerHTML='';
-  const passees=ORDRE.filter(n=>n<jour&&vues.has(n));
+  const passees=ORDRE.filter(n=>n<jour);          // toutes les cases avant le jour, ouvertes ou non
   btnIndices.hidden=!passees.length; if(!passees.length) INDICES=false;
   btnIndices.classList.toggle('on',INDICES);
   btnIndices.textContent=INDICES?'Masquer les images':'Revoir les cases ouvertes';
   ORDRE.forEach(n=>{
-    const d=DONNEES.jours[n]||{}, etat=n<=jour?(vues.has(n)?'ouverte':'dispo'):'verrou';
+    const d=DONNEES.jours[n]||{}, etat=n<=jour?((vues.has(n)||(INDICES&&n<jour))?'ouverte':'dispo'):'verrou';
     const el=document.createElement('div');
     el.className=`case ${etat}${d.gros?' gros':''}${d.couleur==='repas'?' repas':''}`;
     el.innerHTML=`<div class="fond">${svgEtoile(d.couleur==='repas'?'#9c5a1c':d.gros?'#a51d27':'#1f5c40')}</div>
